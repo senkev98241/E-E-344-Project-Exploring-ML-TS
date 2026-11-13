@@ -1,0 +1,7 @@
+pandas
+numpy
+matplotlib
+scikit-learn
+ipykernel
+nbconvert
+prophet==1.5.0
