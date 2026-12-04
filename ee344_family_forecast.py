@@ -98,15 +98,35 @@ def family_prophet(history, recent, future):
 
     # Share = this store's recent sales for the family / all stores' recent sales for that family.
     shares = recent_store_family_totals(recent, future)
+
     family_sales = shares.groupby("family")["sales"].transform("sum")
     store_count = shares.groupby("family")["store_nbr"].transform("size")
+
+    sales_share = shares["sales"] / family_sales
+
     # Split evenly if the family had zero sales in the entire recent window.
-    shares["share"] = shares["sales"].div(family_sales).where(family_sales > 0, 1 / store_count)
+    equal_share = 1 / store_count
+    shares["share"] = sales_share.where(family_sales > 0, equal_share)
 
     # Match each original row to its share and its family forecast, then multiply.
-    rows = future.merge(shares[GROUP + ["share"]], on=GROUP, how="left", validate="many_to_one")
-    rows = rows.merge(pd.concat(forecasts), on=["date", "family"], how="left", validate="many_to_one")
-    return (rows["yhat"].clip(lower=0) * rows["share"]).to_numpy()
+    rows = future.merge(
+        shares[["store_nbr", "family", "share"]],
+        on=["store_nbr", "family"],
+        how="left",
+        validate="many_to_one",
+    )
+
+    family_forecasts = pd.concat(forecasts)
+    rows = rows.merge(
+        family_forecasts,
+        on=["date", "family"],
+        how="left",
+        validate="many_to_one",
+    )
+
+    nonnegative_forecast = rows["yhat"].clip(lower=0)
+    store_forecast = nonnegative_forecast * rows["share"]
+    return store_forecast.to_numpy()
 
 
 # 4. Measure forecast error with RMSLE.
